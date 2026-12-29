@@ -381,8 +381,9 @@ const PLACES=[
  {name:'Iron Badlands',g:['#c9764f','#b86842','#dc9068'],p:'#efc794',q:'#dbae78',deco:'cactus',foes:['scorpion','armadillo','rhino'],boss:['ironram','Ironhorn Ram'],join:'armadillo'}];
 const BOON={
  pepper:['Extra spicy','All food is 25% more filling.'],skates:['Quick paws','Pets toss food 18% faster.'],honey:['Sticky honey','Every snack slows animals a little.'],
- donut:['Bring two','One toss in four becomes two.'],picnic:['Big slices','Food also feeds animals close by.'],bento:["Manda's lunchbox",'Your own pies are twice as filling and come back faster.'],
+ donut:['Bring two','One toss in four becomes two.'],picnic:['Big slices','Food also feeds animals close by.'],bento:["Manda's lunchbox",'Your own pies are twice as filling and bake faster.'],
  blanket:['Extra plate','One more plate on the blanket.'],choco:['Sugar rush','Pets have 50% more energy.'],whistle:['Front row, go!','Pets in the front row feed 60% more.']};
+const PIES=5,REFILL=4; // Manda's stack, and the seconds it takes to bake one more
 const TEAM=5,place=n=>PLACES[F((n-1)/10)%8],lap=n=>F((n-1)/80),placeName=n=>place(n).name+(lap(n)?lap(n)%2?', by night':', far side':''),isBoss=n=>n%10===0,savePoint=()=>F(S.best/10)*10+1,stars=()=>F(S.best/10);
 const lvOf=id=>S.lv[id]||1,lvCost=id=>R(5*1.13**(lvOf(id)-1)),power=id=>1.16**(lvOf(id)-1)*[1.1,1,1.15,1.35,1.6][PET[id].rar];
 const isHome=id=>S.own.includes(id)&&!Object.values(S.trips).some(t=>t.pet===id);
@@ -402,17 +403,17 @@ function field(){let bot=H-6,right=W;if(B.phase==='setup'&&!$('card').hidden){co
   const fw=Math.min(right-18,156),fx0=R((right-fw)/2),top=R((B.phase==='setup'?64:86)/Z),by=bot-17,len=by-top;return{fx:fx0,fw,lw:fw/3,top,by,len,pitch:Math.min(23,len*.2),right}}
 const slotU=(s,f)=>1-(11+(2-F(s/3))*f.pitch)/f.len;
 const slotXY=(s,f)=>({x:f.fx+f.lw*(s%3+.5),y:f.top+slotU(s,f)*f.len});
-function begin(){const n=B.stage,p=place(n),r=seeded(n*7919+13);B.phase='fight';B.foes=[];B.shots=[];B.plates=3+bn('blanket');B.t=0;B.mcd=0;S.run={stage:n,boons:{...B.boons},got:B.got};save();readyPets();
+function begin(){const n=B.stage,p=place(n),r=seeded(n*7919+13);B.phase='fight';B.foes=[];B.shots=[];B.plates=3+bn('blanket');B.t=0;B.mcd=0;B.pies=PIES;B.bake=0;S.run={stage:n,boons:{...B.boons},got:B.got};save();readyPets();
   const count=isBoss(n)?5+Math.min(6,F(n/10)):6+Math.min(12,F(n*.5)),gap=Math.max(.75,1.75-n*.02);let t=.4,last=1;B.queue=[];
   for(let i=0;i<count;i++){let l=F(r()*3);if(l===last&&r()<.6)l=(l+1)%3;last=l;const k=r(),kind=n<3?(k<.75?0:1):k<.4?0:k<.78?1:2;B.queue.push({t,l,kind,id:p.foes[kind]});t+=gap*(.6+r()*.8);if(i%5===4)t+=1.6}
-  if(isBoss(n))B.queue.push({t:t+1,l:1,kind:3,id:p.boss[0]});B.total=B.queue.length;card();ui();if(S.best<2)say('Tap a lane to toss a pie yourself. Drag pets to move them.')}
+  if(isBoss(n))B.queue.push({t:t+1,l:1,kind:3,id:p.boss[0]});B.total=B.queue.length;card();ui();if(S.best<2)say('Tap a lane to toss one of Manda’s pies. The stack refills over time.')}
 // each ten-stage leg starts a little harder than the last, then climbs fast, because treat picks stack up along the way
 const climb=(n,leg,step)=>leg**F((n-1)/10)*step**((n-1)%10);
 const hunger=(n,k)=>11*climb(n,2.02,1.21)*[.65,1,1.9,14][k],nibble=(n,k)=>2.1*climb(n,1.85,1.15)*[.7,1,1.6,3][k];
 function feed(e,d,o={}){if(e.full)return;e.fed+=d;e.hit=.12;if(o.slow)e.slow=Math.max(e.slow,o.slow);if(o.slowT)e.slowT=2;if(e.fed>=e.need){e.full=.001;tone(520+e.l*90,.1,0,'triangle',.05);tone(780+e.l*90,.1,.07,'triangle',.05)}}
 function hitAt(e,s){const o=s.o||{};feed(e,s.d,o);const sp=(o.splash||0)+bn('picnic')*.35;if(sp)for(const q of B.foes)if(q!==e&&!q.full&&Math.abs(q.u-e.u)<.12&&(q.l===e.l||q.kind===3))feed(q,s.d*Math.min(.9,sp),o)}
 function stepFight(d,f){
-  B.t+=d;B.mcd=Math.max(0,B.mcd-d);
+  B.t+=d;B.mcd=Math.max(0,B.mcd-d);if(B.pies<PIES){B.bake+=d/(REFILL*.8**bn('bento'));if(B.bake>=1){B.bake=0;B.pies++}}
   while(B.queue.length&&B.queue[0].t<=B.t){const q=B.queue.shift();B.foes.push({...q,u:0,fed:0,need:hunger(B.stage,q.kind),slow:0,slowT:0,full:0,w:rnd(0,6)})}
   const honey=1-.82**bn('honey');
   for(const p of B.pets)p.u=slotU(p.s,f);
@@ -434,8 +435,8 @@ function stepFight(d,f){
   B.shots=B.shots.filter(s=>!s.gone);
   if(B.plates<=0)return lose();
   if(!B.queue.length&&!B.foes.some(e=>!e.full))clearStage()}
-function mandaToss(l){if(B.phase!=='fight'||B.mcd>0)return;const e=B.foes.filter(e=>!e.full&&(e.l===l||e.kind===3)).sort((a,b)=>b.u-a.u)[0];if(!e)return;
-  const w=B.pets.reduce((s,p)=>s+power(p.id),0)/Math.max(1,B.pets.length);B.mcd=1.25*.8**bn('bento');B.shots.push({l,x:2.2,u:Math.max(e.u+.02,.99),v:1.5,d:3.4*w*2**bn('bento')*1.25**bn('pepper'),o:{slow:0},k:'manda'});B.arm=.25;tone(330,.08,0,'triangle',.07)}
+function mandaToss(l){if(B.phase!=='fight'||B.mcd>0)return;if(!B.pies){if(!(B.t<B.told)){B.told=B.t+1.2;const f=field();pop(f.fx+f.fw-16,f.by-10,'Baking!')}return}const e=B.foes.filter(e=>!e.full&&(e.l===l||e.kind===3)).sort((a,b)=>b.u-a.u)[0];if(!e)return;
+  const w=B.pets.reduce((s,p)=>s+power(p.id),0)/Math.max(1,B.pets.length);B.mcd=.3;B.pies--;B.shots.push({l,x:2.2,u:Math.max(e.u+.02,.99),v:1.5,d:5.2*w*2**bn('bento')*1.25**bn('pepper'),o:{slow:0},k:'manda'});B.arm=.25;tone(330,.08,0,'triangle',.07)}
 const prize=n=>R((2+F(n/5))*1.035**n);
 function clearStage(){const n=B.stage,first=n>S.best,tr=prize(n)*(isBoss(n)?3:1);S.treats+=tr;B.got+=tr;S.best=Math.max(S.best,n);tune([523,659,784]);
   if(isBoss(n)){const p=place(n),join=PET[p.join],fresh=first&&n<=80;S.bells+=first?10:4;S.run=null;B.phase='over';B.boons={};save();purse();burst(W/2,H*.4,40);
@@ -471,9 +472,10 @@ function picnic(d){
   const D=deco(P.deco);for(let y=f.top+16,i=0;y<H+10;y+=19,i++){c.drawImage(D,f.fx-17-(i%2)*4,y-10);c.drawImage(D,f.fx+f.fw+1+(i%2)*4,y-16);for(let x=f.fx-40-(i%2)*9;x>-18;x-=27)c.drawImage(D,x,y-12+(x*13+i*7)%7);for(let x=f.fx+f.fw+27+(i%2)*9;x<W;x+=27)c.drawImage(D,x,y-8+(x*11+i*5)%7)}
   // the blanket, the plates and Manda
   const bx=f.fx-3,bw=f.fw+6;box(c,bx-1,f.by+1,bw+2,16,'#8f1f45');for(let j=0;j<4;j++)for(let i=0;i*4<bw;i++)box(c,bx+i*4,f.by+1+j*4,Math.min(4,bw-i*4),j===3?3:4,(i+j)%2?'#fff4f5':'#e8487a');
-  const pl=B.phase==='fight'?B.plates:3+bn('blanket');for(let i=0;i<Math.max(0,pl);i++){const x=bx+12+i*15,y=f.by+9;disc(c,x,y,6,'#7a5a70',.5);disc(c,x,y-1,6,'#fff',.5);food('pie',x,y-2)}
+  const pl=B.phase==='fight'?B.plates:3+bn('blanket');for(let i=0;i<Math.max(0,pl);i++){const x=bx+11+i*(pl>5?13:15),y=f.by+9;disc(c,x,y,6,'#7a5a70',.5);disc(c,x,y-1,6,'#fff',.5);food('pie',x,y-2)}
   const mx=bx+bw-15,my=f.by+15;c.globalAlpha=.25;disc(c,mx+5,my,6,'#3b2340',.3);c.globalAlpha=1;drawManda(c,mx+2,my);
-  B.arm=Math.max(0,(B.arm||0)-d);if(B.phase==='fight'&&!B.mcd)food('pie',mx-4,my-13+(calm?0:R(Math.sin(B.look*6))));
+  B.arm=Math.max(0,(B.arm||0)-d);if(B.phase==='fight'||B.phase==='setup'){const have=B.phase==='setup'?PIES:B.pies,px=mx-6;for(let i=0;i<PIES;i++){const y=my-3-i*4;if(i<have)food('pie',px,y);else{c.globalAlpha=.3;box(c,px-4,y-1,9,3,'#3b2340');c.globalAlpha=1;if(i===have)box(c,px-4,y-1,9*B.bake,3,'#ffd66b')}}
+    c.font='800 9px Nunito,sans-serif';c.textAlign='center';c.lineWidth=3;c.lineJoin='round';c.strokeStyle='#fff4f5';c.strokeText(have,px,my-24);c.fillStyle=have?'#3b2340':'#d42f68';c.fillText(have,px,my-24)}
   if(B.phase==='setup'||B.drag)for(let s=0;s<9;s++){const q=slotXY(s,f),on=B.drag&&B.drag.to===s;c.strokeStyle=on?'#d42f68':'#3b2340';c.globalAlpha=on?1:.35;c.setLineDash(on?[]:[2,2]);c.strokeRect(R(q.x)-9.5,R(q.y)-14.5,19,17);c.setLineDash([]);c.globalAlpha=1}
   const things=[];
   for(const p of B.pets){const q=slotXY(p.s,f);things.push({y:q.y,f(){let x=q.x,y=q.y;if(B.drag&&B.drag.id===p.id&&B.drag.moved){x=B.drag.x;y=B.drag.y+6}const h=bake(p.id).height,z=p.en<=0;c.globalAlpha=.25;disc(c,x,q.y,7,'#3b2340',.3);c.globalAlpha=z?.55:1;spr(c,p.id,x-8,y-h-(calm?0:R(Math.sin(p.hop*Math.PI)*3))+(z?1:0),1,p.s%3===2);c.globalAlpha=1;
